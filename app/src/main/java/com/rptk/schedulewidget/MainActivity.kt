@@ -1,115 +1,94 @@
 package com.rptk.schedulewidget
 
-import android.appwidget.AppWidgetManager
-import android.content.ComponentName
-import android.content.Context
-import android.content.Intent
-import android.os.Bundle
-import android.view.View
-import android.widget.*
-import androidx.appcompat.app.AppCompatActivity
-import androidx.lifecycle.lifecycleScope
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
 
-class MainActivity : AppCompatActivity() {
+data class LessonItem(
+    val lessonFrom: Int,
+    val lessonTo: Int,
+    val subject: String,
+    val teacher: String,
+    val room: String,
+    val pairLabel: String,
+    val lessonsLabel: String,
+    val time: String
+)
 
-    private lateinit var rgCampus: RadioGroup
-    private lateinit var rbShabulina: RadioButton
-    private lateinit var rbSolnechnaya: RadioButton
-    private lateinit var spinnerGroup: Spinner
-    private lateinit var btnSave: Button
-    private lateinit var tvStatus: TextView
+data class ScheduleResponse(
+    val campus: String,
+    val group: String,
+    val availableGroups: List<String>,
+    val date: String,
+    val dayName: String,
+    val status: String,
+    val lessons: List<LessonItem>
+)
 
-    private var currentGroups: List<String> = emptyList()
+object ScheduleApiClient {
+    private const val BASE_URL = "https://rptk-schedule-api.vercel.app/"
 
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        setContentView(R.layout.activity_main)
+    suspend fun loadSchedule(campus: String, group: String?, mode: String = "auto"): ScheduleResponse =
+        withContext(Dispatchers.IO) {
+            val encodedCampus = URLEncoder.encode(campus, "UTF-8")
+            val groupPart = if (!group.isNullOrBlank()) {
+                "&group=" + URLEncoder.encode(group, "UTF-8")
+            } else {
+                ""
+            }
+            val encodedMode = URLEncoder.encode(mode, "UTF-8")
+            val fullUrl = "$BASE_URL?campus=$encodedCampus$groupPart&mode=$encodedMode"
 
-        rgCampus = findViewById(R.id.rgCampus)
-        rbShabulina = findViewById(R.id.rbShabulina)
-        rbSolnechnaya = findViewById(R.id.rbSolnechnaya)
-        spinnerGroup = findViewById(R.id.spinnerGroup)
-        btnSave = findViewById(R.id.btnSave)
-        tvStatus = findViewById(R.id.tvStatus)
-
-        val prefs = getSharedPreferences("rptk_prefs", Context.MODE_PRIVATE)
-        val savedCampus = prefs.getString("campus", "2") ?: "2"
-        val savedGroup = prefs.getString("group", "420в") ?: "420в"
-
-        if (savedCampus == "1") {
-            rbSolnechnaya.isChecked = true
-        } else {
-            rbShabulina.isChecked = true
-        }
-
-        fetchGroupsForCampus(savedCampus, savedGroup)
-
-        rgCampus.setOnCheckedChangeListener { _, checkedId ->
-            val newCampus = if (checkedId == R.id.rbSolnechnaya) "1" else "2"
-            fetchGroupsForCampus(newCampus, null)
-        }
-
-        btnSave.setOnClickListener {
-            val selectedCampus = if (rbSolnechnaya.isChecked) "1" else "2"
-            val selectedGroup = spinnerGroup.selectedItem?.toString().orEmpty()
-            if (selectedGroup.isBlank()) {
-                Toast.makeText(this, "Выберите группу", Toast.LENGTH_SHORT).show()
-                return@setOnClickListener
+            val conn = (URL(fullUrl).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 10_000
+                readTimeout = 10_000
             }
 
-            prefs.edit()
-                .putString("campus", selectedCampus)
-                .putString("group", selectedGroup)
-                .apply()
+            val rawJson = conn.inputStream.bufferedReader().use { it.readText() }
+            conn.disconnect()
 
-            triggerWidgetUpdate()
-            Toast.makeText(this, "Сохранено: $selectedGroup", Toast.LENGTH_SHORT).show()
-        }
-    }
-
-    private fun fetchGroupsForCampus(campus: String, preferredGroup: String?) {
-        tvStatus.text = "Загрузка списка групп..."
-        btnSave.isEnabled = false
-
-        lifecycleScope.launch {
-            try {
-                val res = ScheduleApiClient.loadSchedule(campus, preferredGroup, "auto")
-                currentGroups = res.availableGroups
-
-                val adapter = ArrayAdapter(
-                    this@MainActivity,
-                    android.R.layout.simple_spinner_item,
-                    currentGroups
-                ).also {
-                    it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+            val root = JSONObject(rawJson)
+            val groupsJson = root.optJSONArray("availableGroups")
+            val groupsList = mutableListOf<String>()
+            if (groupsJson != null) {
+                for (i in 0 until groupsJson.length()) {
+                    groupsList.add(groupsJson.optString(i))
                 }
-                spinnerGroup.adapter = adapter
+            }
 
-                val targetGroup = preferredGroup ?: res.group
-                val idx = currentGroups.indexOfFirst { it.equals(targetGroup, ignoreCase = true) }
-                if (idx >= 0) {
-                    spinnerGroup.setSelection(idx)
+            val scheduleObj = root.optJSONObject("schedule") ?: JSONObject()
+            val lessonsJson = scheduleObj.optJSONArray("lessons")
+            val lessonsList = mutableListOf<LessonItem>()
+            if (lessonsJson != null) {
+                for (i in 0 until lessonsJson.length()) {
+                    val item = lessonsJson.optJSONObject(i) ?: continue
+                    lessonsList.add(
+                        LessonItem(
+                            lessonFrom = item.optInt("lessonFrom", 1),
+                            lessonTo = item.optInt("lessonTo", 1),
+                            subject = item.optString("subject", ""),
+                            teacher = item.optString("teacher", ""),
+                            room = item.optString("room", ""),
+                            pairLabel = item.optString("pairLabel", ""),
+                            lessonsLabel = item.optString("lessonsLabel", ""),
+                            time = item.optString("time", "")
+                        )
+                    )
                 }
-
-                tvStatus.text = "Найдено групп: ${currentGroups.size} • Дата: ${res.date}"
-                btnSave.isEnabled = currentGroups.isNotEmpty()
-            } catch (e: Exception) {
-                tvStatus.text = "Ошибка загрузки: ${e.message}"
-                btnSave.isEnabled = false
             }
-        }
-    }
 
-    private fun triggerWidgetUpdate() {
-        val manager = AppWidgetManager.getInstance(this)
-        val component = ComponentName(this, ScheduleWidgetProvider::class.java)
-        val ids = manager.getAppWidgetIds(component)
-        if (ids.isNotEmpty()) {
-            val intent = Intent(AppWidgetManager.ACTION_APPWIDGET_UPDATE).apply {
-                putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
-            }
-            sendBroadcast(intent)
+            ScheduleResponse(
+                campus = root.optString("campus", campus),
+                group = root.optString("group", group ?: ""),
+                availableGroups = groupsList,
+                date = scheduleObj.optString("date", ""),
+                dayName = scheduleObj.optString("dayName", ""),
+                status = scheduleObj.optString("status", ""),
+                lessons = lessonsList
+            )
         }
-    }
 }
