@@ -10,6 +10,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class ScheduleWidgetProvider : AppWidgetProvider() {
 
@@ -38,7 +39,6 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
 
         val views = RemoteViews(context.packageName, R.layout.widget_schedule)
 
-        // Тап по виджету открывает приложение с выбором корпуса и группы
         val openIntent = Intent(context, MainActivity::class.java)
         val pendingIntent = PendingIntent.getActivity(
             context,
@@ -50,9 +50,13 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
         views.setTextViewText(R.id.tvWidgetMeta, "$campusName • ${group.uppercase()}")
         appWidgetManager.updateAppWidget(appWidgetId, views)
 
+        val pendingResult = goAsync()
+
         scope.launch {
             try {
-                val data = ScheduleApiClient.loadSchedule(campus, group, "auto")
+                val data = withContext(Dispatchers.IO) {
+                    ScheduleApiClient.loadSchedule(campus, group, "auto")
+                }
                 val lessons = data.lessons
 
                 if (lessons.isEmpty()) {
@@ -106,9 +110,10 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
             } catch (_: Exception) {
                 views.setTextViewText(R.id.tvWidgetSubject, "Нет сети")
                 views.setTextViewText(R.id.tvWidgetNext, "Проверьте интернет")
+            } finally {
+                appWidgetManager.updateAppWidget(appWidgetId, views)
+                pendingResult.finish()
             }
-
-            appWidgetManager.updateAppWidget(appWidgetId, views)
         }
     }
 }
