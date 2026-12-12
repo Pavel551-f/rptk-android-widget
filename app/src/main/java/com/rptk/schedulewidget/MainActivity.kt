@@ -101,15 +101,17 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun triggerWidgetUpdate() {
+        private fun triggerWidgetUpdate() {
         val manager = AppWidgetManager.getInstance(this)
         val component = ComponentName(this, ScheduleWidgetProvider::class.java)
         val ids = manager.getAppWidgetIds(component)
         if (ids.isNotEmpty()) {
-            val intent = Intent(AppWidgetManager.ACTION_APPWIDGET_UPDATE).apply {
+            val intent = Intent(this, ScheduleWidgetProvider::class.java).apply {
+                action = AppWidgetManager.ACTION_APPWIDGET_UPDATE
+                this.component = component
                 putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
             }
             sendBroadcast(intent)
         }
     }
-}
+
