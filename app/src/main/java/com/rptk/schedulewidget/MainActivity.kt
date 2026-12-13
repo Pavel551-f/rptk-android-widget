@@ -5,8 +5,13 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
-import android.view.View
-import android.widget.*
+import android.widget.ArrayAdapter
+import android.widget.Button
+import android.widget.RadioButton
+import android.widget.RadioGroup
+import android.widget.Spinner
+import android.widget.TextView
+import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
@@ -52,7 +57,12 @@ class MainActivity : AppCompatActivity() {
 
         btnSave.setOnClickListener {
             val selectedCampus = if (rbSolnechnaya.isChecked) "1" else "2"
-            val selectedGroup = spinnerGroup.selectedItem?.toString().orEmpty()
+            val selectedGroup = spinnerGroup.selectedItem
+                ?.toString()
+                ?.trim()
+                ?.lowercase()
+                .orEmpty()
+
             if (selectedGroup.isBlank()) {
                 Toast.makeText(this, "Выберите группу", Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
@@ -64,7 +74,7 @@ class MainActivity : AppCompatActivity() {
                 .apply()
 
             triggerWidgetUpdate()
-            Toast.makeText(this, "Сохранено: $selectedGroup", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Сохранено: ${selectedGroup.uppercase()}", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -87,7 +97,7 @@ class MainActivity : AppCompatActivity() {
                 spinnerGroup.adapter = adapter
 
                 val targetGroup = preferredGroup ?: res.group
-                val idx = currentGroups.indexOfFirst { it.equals(targetGroup, ignoreCase = true) }
+                val idx = currentGroups.indexOfFirst { it.trim().equals(targetGroup.trim(), ignoreCase = true) }
                 if (idx >= 0) {
                     spinnerGroup.setSelection(idx)
                 }
@@ -101,18 +111,16 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-        private fun triggerWidgetUpdate() {
+    private fun triggerWidgetUpdate() {
         val manager = AppWidgetManager.getInstance(this)
         val component = ComponentName(this, ScheduleWidgetProvider::class.java)
         val ids = manager.getAppWidgetIds(component)
         if (ids.isNotEmpty()) {
             val intent = Intent(this, ScheduleWidgetProvider::class.java).apply {
                 action = AppWidgetManager.ACTION_APPWIDGET_UPDATE
-                this.component = component
                 putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
             }
             sendBroadcast(intent)
         }
     }
 }
-
