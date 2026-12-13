@@ -3,7 +3,7 @@
     android:id="@+id/widgetRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#141418"
+    android:background="@drawable/bg_glass_widget"
     android:baselineAligned="false"
     android:orientation="horizontal"
     android:padding="12dp">
@@ -27,7 +27,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="каб. —"
-                android:textColor="#8E8E93"
+                android:textColor="#D0D4E4"
                 android:textSize="11sp"
                 android:textStyle="bold" />
 
@@ -37,7 +37,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginStart="6dp"
                 android:text="ПАРА"
-                android:textColor="#0A84FF"
+                android:textColor="#6CB4FF"
                 android:textSize="11sp"
                 android:textStyle="bold" />
         </LinearLayout>
@@ -65,10 +65,10 @@
                 android:id="@+id/tvWidgetLessonNum"
                 android:layout_width="28dp"
                 android:layout_height="28dp"
-                android:background="#1E2530"
+                android:background="@drawable/bg_glass_badge"
                 android:gravity="center"
                 android:text="—"
-                android:textColor="#0A84FF"
+                android:textColor="#FFFFFF"
                 android:textSize="12sp"
                 android:textStyle="bold" />
 
@@ -83,7 +83,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="Далее:"
-                    android:textColor="#8E8E93"
+                    android:textColor="#B8BED4"
                     android:textSize="10sp" />
 
                 <TextView
@@ -100,11 +100,11 @@
         </LinearLayout>
     </LinearLayout>
 
-    <!-- Вертикальный разделитель -->
+    <!-- Стеклянный разделитель -->
     <View
         android:layout_width="1dp"
         android:layout_height="match_parent"
-        android:background="#2C2C32" />
+        android:background="#38FFFFFF" />
 
     <!-- Правая колонка: дата, группа и список пар -->
     <LinearLayout
@@ -121,7 +121,7 @@
             android:ellipsize="end"
             android:maxLines="1"
             android:text="РПТК • 420в"
-            android:textColor="#8E8E93"
+            android:textColor="#C5CAE0"
             android:textSize="10sp" />
 
         <TextView
@@ -133,7 +133,7 @@
             android:lineSpacingExtra="2dp"
             android:maxLines="6"
             android:text="Нажмите для обновления"
-            android:textColor="#FFFFFF"
+            android:textColor="#F5F7FF"
             android:textSize="11sp" />
     </LinearLayout>
 
