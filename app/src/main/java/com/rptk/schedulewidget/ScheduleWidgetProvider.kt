@@ -7,11 +7,9 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 import android.widget.RemoteViews
-import java.util.concurrent.Executors
+import kotlinx.coroutines.runBlocking
 
 class ScheduleWidgetProvider : AppWidgetProvider() {
-
-    private val ioExecutor = Executors.newSingleThreadExecutor()
 
     override fun onUpdate(
         context: Context,
@@ -55,7 +53,7 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
             views.setTextViewText(R.id.tvWidgetLessonNum, "—")
             views.setTextViewText(R.id.tvWidgetNext, "Нажмите для настройки")
             views.setTextViewText(R.id.tvWidgetMeta, "$campusName • ${group.uppercase()}")
-            views.setTextViewText(R.id.tvWidgetList, "Обновление расписания...")
+            views.setTextViewText(R.id.tvWidgetList, "Обновление...")
         }
 
         try {
@@ -64,9 +62,9 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
             Log.e("ScheduleWidget", "Initial update failed", e)
         }
 
-        ioExecutor.execute {
+        Thread {
             try {
-                val data = kotlinx.coroutines.runBlocking {
+                val data = runBlocking {
                     ScheduleApiClient.loadSchedule(campus, group, "auto")
                 }
                 val lessons = data.lessons
@@ -137,21 +135,8 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
                 appWidgetManager.updateAppWidget(appWidgetId, views)
             } catch (e: Exception) {
                 Log.e("ScheduleWidget", "Failed to load", e)
-                if (!hasCache) {
-                    views.setTextViewText(R.id.tvWidgetRoom, campusName)
-                    views.setTextViewText(R.id.tvWidgetPairBadge, "")
-                    views.setTextViewText(R.id.tvWidgetSubject, "Нет связи")
-                    views.setTextViewText(R.id.tvWidgetLessonNum, "!")
-                    views.setTextViewText(R.id.tvWidgetNext, "Нажмите для настроек")
-                    views.setTextViewText(R.id.tvWidgetMeta, "$campusName • ${group.uppercase()}")
-                    views.setTextViewText(R.id.tvWidgetList, "Проверьте сеть или откройте настройки")
-                    try {
-                        appWidgetManager.updateAppWidget(appWidgetId, views)
-                    } catch (_: Exception) {
-                    }
-                }
             }
-        }
+        }.start()
     }
 
     private fun saveCache(
