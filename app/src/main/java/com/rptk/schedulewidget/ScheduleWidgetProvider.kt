@@ -11,7 +11,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 
 class ScheduleWidgetProvider : AppWidgetProvider() {
@@ -35,8 +34,8 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
         appWidgetId: Int
     ) {
         val prefs = context.getSharedPreferences("rptk_prefs", Context.MODE_PRIVATE)
-        val campus = prefs.getString("campus", "2") ?: "2"
-        val group = prefs.getString("group", "420в") ?: "420в"
+        val campus = prefs.getString("campus", "2")?.trim().orEmpty().ifEmpty { "2" }
+        val group = prefs.getString("group", "420в")?.trim()?.lowercase().orEmpty().ifEmpty { "420в" }
         val campusName = if (campus == "1") "Солнечная" else "Шабулина"
 
         val views = RemoteViews(context.packageName, R.layout.widget_schedule)
@@ -50,14 +49,17 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
         )
         views.setOnClickPendingIntent(R.id.widgetRoot, pendingIntent)
 
-        // Сначала рисуем базовый или кэшированный вид, чтобы карточка не была пустой
-        val cachedSubject = prefs.getString("cache_subject_${campus}_$group", null)
+        val cachedSubject = prefs.getString("cache_${campus}_${group}_subject", null)
         if (!cachedSubject.isNullOrBlank()) {
             applyCachedViews(views, prefs, campus, group, campusName)
         } else {
+            views.setTextViewText(R.id.tvWidgetRoom, campusName)
+            views.setTextViewText(R.id.tvWidgetPairBadge, "")
+            views.setTextViewText(R.id.tvWidgetSubject, "Загрузка...")
+            views.setTextViewText(R.id.tvWidgetLessonNum, "—")
+            views.setTextViewText(R.id.tvWidgetNext, "—")
             views.setTextViewText(R.id.tvWidgetMeta, "$campusName • ${group.uppercase()}")
-            views.setTextViewText(R.id.tvWidgetSubject, "Обновление...")
-            views.setTextViewText(R.id.tvWidgetList, "Загрузка расписания...")
+            views.setTextViewText(R.id.tvWidgetList, "Обновление расписания...")
         }
         appWidgetManager.updateAppWidget(appWidgetId, views)
 
@@ -65,10 +67,8 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
 
         scope.launch {
             try {
-                val data = withTimeout(15_000L) {
-                    withContext(Dispatchers.IO) {
-                        ScheduleApiClient.loadSchedule(campus, group, "auto")
-                    }
+                val data = withTimeout(12_000L) {
+                    ScheduleApiClient.loadSchedule(campus, group, "auto")
                 }
                 val lessons = data.lessons
 
@@ -139,17 +139,24 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
                 if (cachedSubject.isNullOrBlank()) {
                     views.setTextViewText(R.id.tvWidgetRoom, campusName)
                     views.setTextViewText(R.id.tvWidgetPairBadge, "")
-                    views.setTextViewText(R.id.tvWidgetSubject, "Нет сети")
+                    views.setTextViewText(R.id.tvWidgetSubject, "Ошибка загрузки")
                     views.setTextViewText(R.id.tvWidgetLessonNum, "!")
-                    views.setTextViewText(R.id.tvWidgetNext, "Нажмите для входа")
+                    views.setTextViewText(R.id.tvWidgetNext, "Нажмите для настроек")
                     views.setTextViewText(R.id.tvWidgetMeta, "$campusName • ${group.uppercase()}")
-                    views.setTextViewText(R.id.tvWidgetList, "Не удалось загрузить расписание")
+                    views.setTextViewText(R.id.tvWidgetList, e.message?.take(60) ?: "Нет сети или сбой API")
                 } else {
                     applyCachedViews(views, prefs, campus, group, campusName)
                 }
             } finally {
-                appWidgetManager.updateAppWidget(appWidgetId, views)
-                pendingResult.finish()
+                try {
+                    appWidgetManager.updateAppWidget(appWidgetId, views)
+                } catch (e: Exception) {
+                    Log.e("ScheduleWidget", "Failed to update widget UI", e)
+                }
+                try {
+                    pendingResult.finish()
+                } catch (_: Exception) {
+                }
             }
         }
     }
