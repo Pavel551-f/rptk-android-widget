@@ -7,24 +7,20 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 import android.widget.RemoteViews
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeout
+import java.util.concurrent.Executors
 
 class ScheduleWidgetProvider : AppWidgetProvider() {
 
-    private val job = SupervisorJob()
-    private val scope = CoroutineScope(Dispatchers.Main + job)
+    private val ioExecutor = Executors.newSingleThreadExecutor()
 
     override fun onUpdate(
         context: Context,
         appWidgetManager: AppWidgetManager,
         appWidgetIds: IntArray
     ) {
+        val appContext = context.applicationContext
         for (appWidgetId in appWidgetIds) {
-            updateSingleWidget(context, appWidgetManager, appWidgetId)
+            updateSingleWidget(appContext, appWidgetManager, appWidgetId)
         }
     }
 
@@ -49,25 +45,28 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
         )
         views.setOnClickPendingIntent(R.id.widgetRoot, pendingIntent)
 
-        val cachedSubject = prefs.getString("cache_${campus}_${group}_subject", null)
-        if (!cachedSubject.isNullOrBlank()) {
+        val hasCache = !prefs.getString("cache_${campus}_${group}_subject", null).isNullOrBlank()
+        if (hasCache) {
             applyCachedViews(views, prefs, campus, group, campusName)
         } else {
             views.setTextViewText(R.id.tvWidgetRoom, campusName)
             views.setTextViewText(R.id.tvWidgetPairBadge, "")
-            views.setTextViewText(R.id.tvWidgetSubject, "Загрузка...")
+            views.setTextViewText(R.id.tvWidgetSubject, "Группа ${group.uppercase()}")
             views.setTextViewText(R.id.tvWidgetLessonNum, "—")
-            views.setTextViewText(R.id.tvWidgetNext, "—")
+            views.setTextViewText(R.id.tvWidgetNext, "Нажмите для настройки")
             views.setTextViewText(R.id.tvWidgetMeta, "$campusName • ${group.uppercase()}")
             views.setTextViewText(R.id.tvWidgetList, "Обновление расписания...")
         }
-        appWidgetManager.updateAppWidget(appWidgetId, views)
 
-        val pendingResult = goAsync()
+        try {
+            appWidgetManager.updateAppWidget(appWidgetId, views)
+        } catch (e: Exception) {
+            Log.e("ScheduleWidget", "Initial update failed", e)
+        }
 
-        scope.launch {
+        ioExecutor.execute {
             try {
-                val data = withTimeout(12_000L) {
+                val data = kotlinx.coroutines.runBlocking {
                     ScheduleApiClient.loadSchedule(campus, group, "auto")
                 }
                 val lessons = data.lessons
@@ -134,28 +133,22 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
                         roomLabel, badgeLabel, first.subject, numLabel, nextText, metaText, listLines
                     )
                 }
+
+                appWidgetManager.updateAppWidget(appWidgetId, views)
             } catch (e: Exception) {
                 Log.e("ScheduleWidget", "Failed to load", e)
-                if (cachedSubject.isNullOrBlank()) {
+                if (!hasCache) {
                     views.setTextViewText(R.id.tvWidgetRoom, campusName)
                     views.setTextViewText(R.id.tvWidgetPairBadge, "")
-                    views.setTextViewText(R.id.tvWidgetSubject, "Ошибка загрузки")
+                    views.setTextViewText(R.id.tvWidgetSubject, "Нет связи")
                     views.setTextViewText(R.id.tvWidgetLessonNum, "!")
                     views.setTextViewText(R.id.tvWidgetNext, "Нажмите для настроек")
                     views.setTextViewText(R.id.tvWidgetMeta, "$campusName • ${group.uppercase()}")
-                    views.setTextViewText(R.id.tvWidgetList, e.message?.take(60) ?: "Нет сети или сбой API")
-                } else {
-                    applyCachedViews(views, prefs, campus, group, campusName)
-                }
-            } finally {
-                try {
-                    appWidgetManager.updateAppWidget(appWidgetId, views)
-                } catch (e: Exception) {
-                    Log.e("ScheduleWidget", "Failed to update widget UI", e)
-                }
-                try {
-                    pendingResult.finish()
-                } catch (_: Exception) {
+                    views.setTextViewText(R.id.tvWidgetList, "Проверьте сеть или откройте настройки")
+                    try {
+                        appWidgetManager.updateAppWidget(appWidgetId, views)
+                    } catch (_: Exception) {
+                    }
                 }
             }
         }
