@@ -3,9 +3,9 @@ package com.rptk.schedulewidget
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.util.Log
 import android.widget.RemoteViews
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -18,22 +18,6 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
 
     private val job = SupervisorJob()
     private val scope = CoroutineScope(Dispatchers.Main + job)
-
-    override fun onReceive(context: Context, intent: Intent) {
-        super.onReceive(context, intent)
-        if (intent.action == AppWidgetManager.ACTION_APPWIDGET_UPDATE) {
-            val manager = AppWidgetManager.getInstance(context)
-            val component = ComponentName(context, ScheduleWidgetProvider::class.java)
-            val ids = intent.getIntArrayExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS)
-                ?.takeIf { it.isNotEmpty() }
-                ?: manager.getAppWidgetIds(component)
-            if (ids.isNotEmpty()) {
-                for (id in ids) {
-                    updateSingleWidget(context, manager, id)
-                }
-            }
-        }
-    }
 
     override fun onUpdate(
         context: Context,
@@ -81,7 +65,7 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
 
         scope.launch {
             try {
-                val data = withTimeout(7_000L) {
+                val data = withTimeout(15_000L) {
                     withContext(Dispatchers.IO) {
                         ScheduleApiClient.loadSchedule(campus, group, "auto")
                     }
@@ -150,7 +134,8 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
                         roomLabel, badgeLabel, first.subject, numLabel, nextText, metaText, listLines
                     )
                 }
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                Log.e("ScheduleWidget", "Failed to load", e)
                 if (cachedSubject.isNullOrBlank()) {
                     views.setTextViewText(R.id.tvWidgetRoom, campusName)
                     views.setTextViewText(R.id.tvWidgetPairBadge, "")
